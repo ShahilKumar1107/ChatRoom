@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>ChatRoom Test</title>
+  <!-- Loading Socket.IO from our own server -->
+  <script src="http://localhost:5000/socket.io/socket.io.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 600px; margin: 40px auto; padding: 20px; }
+    input { width: 100%; padding: 8px; margin: 5px 0 10px; box-sizing: border-box; }
+    button { padding: 8px 16px; margin-right: 8px; cursor: pointer; }
+    #messages { border: 1px solid #ccc; height: 300px; overflow-y: auto; padding: 10px; margin: 10px 0; }
+    #status { font-weight: bold; }
+    .message { padding: 5px 0; border-bottom: 1px solid #eee; }
+  </style>
+</head>
+<body>
+
+  <h2>ChatRoom Socket.IO Tester</h2>
+  <div id="status">⚪ Disconnected</div>
+  <div id="onlineUsers">Online users: none</div>
+
+  <label>JWT Token:</label>
+  <input id="tokenInput" placeholder="Paste your JWT token here (without Bearer)" />
+
+  <label>Room ID:</label>
+  <input id="roomIdInput" placeholder="Paste room ID here" />
+
+  <button id="connectBtn">Connect</button>
+  <button id="joinBtn">Join Room</button>
+
+  <div id="messages"></div>
+
+  <label>Message:</label>
+  <input id="messageInput" placeholder="Type a message..." />
+  <button id="sendBtn">Send</button>
+
+  <script>
+    // Wait for page to fully load before attaching anything
+    window.onload = function() {
+
+      // Check if Socket.IO loaded successfully
+      if (typeof io === 'undefined') {
+        document.getElementById('status').innerHTML = 
+          '❌ Socket.IO failed to load. Check console.';
+        document.getElementById('status').style.color = 'red';
+        console.error('Socket.IO not loaded!');
+        return;
+      }
+
+      console.log('✅ Socket.IO loaded successfully');
+      document.getElementById('status').style.color = 'orange';
+
+      let socket;
+
+      function getRoomId() {
+        return document.getElementById('roomIdInput').value.trim();
+      }
+
+      function log(msg, color = 'black') {
+        const div = document.getElementById('messages');
+        div.innerHTML += `<div class="message" style="color:${color}">${msg}</div>`;
+        div.scrollTop = div.scrollHeight;
+      }
+
+      document.getElementById('connectBtn').onclick = function() {
+        const token = document.getElementById('tokenInput').value.trim();
+        if (!token) { alert('Paste your token first!'); return; }
+
+        console.log('Attempting to connect with token...');
+
+        socket = io('http://localhost:5000', {
+          auth: { token },
+          transports: ['websocket', 'polling']
+        });
+
+        socket.on('connect', function() {
+          console.log('Connected! Socket ID:', socket.id);
+          document.getElementById('status').innerHTML = '🟢 Connected';
+          document.getElementById('status').style.color = 'green';
+          log('✅ Connected to server', 'green');
+        });
+
+        socket.on('connect_error', function(err) {
+          console.error('Connection error:', err.message);
+          log('❌ Connection error: ' + err.message, 'red');
+          document.getElementById('status').innerHTML = '🔴 Error: ' + err.message;
+          document.getElementById('status').style.color = 'red';
+        });
+
+        socket.on('onlineUsers', function(users) {
+          document.getElementById('onlineUsers').innerHTML = 
+            '🟢 Online users: ' + users.length;
+        });
+
+        socket.on('messageHistory', function(messages) {
+          log('📜 Loaded ' + messages.length + ' previous messages', 'gray');
+          messages.forEach(function(m) {
+            log('[' + m.sender.name + ']: ' + m.content);
+          });
+        });
+
+        socket.on('newMessage', function(message) {
+          log('💬 [' + message.sender.name + ']: ' + message.content, 'blue');
+        });
+
+        socket.on('userTyping', function(data) {
+          log('✏️ ' + data.userName + ' is typing...', 'gray');
+        });
+
+        socket.on('error', function(data) {
+          log('❌ Error: ' + data.message, 'red');
+        });
+      };
+
+      document.getElementById('joinBtn').onclick = function() {
+        if (!socket) { alert('Connect first!'); return; }
+        const roomId = getRoomId();
+        if (!roomId) { alert('Enter a room ID!'); return; }
+        socket.emit('joinRoom', { roomId: roomId });
+        log('🚪 Joining room ' + roomId + '...', 'gray');
+      };
+
+      document.getElementById('sendBtn').onclick = function() {
+        if (!socket) { alert('Connect first!'); return; }
+        const content = document.getElementById('messageInput').value.trim();
+        const roomId = getRoomId();
+        if (!content) { alert('Type a message!'); return; }
+        if (!roomId) { alert('Enter a room ID!'); return; }
+        socket.emit('sendMessage', { roomId: roomId, content: content });
+        document.getElementById('messageInput').value = '';
+      };
+
+    }; // end window.onload
+  </script> 
+
+</body>
+</html>
